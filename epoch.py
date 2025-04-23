@@ -33,24 +33,24 @@ MAX_SUBSECONDS_ITERATION = 4
 
 
 
-def main(_workflow_) -> None:
+def main(workflow: Workflow) -> None:
     """Processes command line arguments, clipboard content, and adds current timestamp to the workflow."""
     ## arg:
-    if len(_workflow_.args) and _workflow_.args[0]:
-        query = str(_workflow_.args[0])
+    if len(workflow.args) and workflow.args[0]:
+        query = str(workflow.args[0])
         LOGGER.debug(f'Got query [{query}]')
-        attempt_conversions(_workflow_, query, prefix='[ARG] ')
+        attempt_conversions(workflow, query, prefix='[ARG] ')
 
     ## clipboard:
     clipboard = get_clipboard_data()
     if clipboard:
         LOGGER.debug(f'Got clipboard [{clipboard}]')
-        attempt_conversions(_workflow_, clipboard, prefix='[CLIPBOARD] ')
+        attempt_conversions(workflow, clipboard, prefix='[CLIPBOARD] ')
 
     ## now:
-    add_current(_workflow_, 'sec', 1)
+    add_current(workflow, 'sec', 1)
 
-    _workflow_.send_feedback()  # writes out the results as suggestions
+    workflow.send_feedback()  # writes out the results as suggestions
 
 
 
