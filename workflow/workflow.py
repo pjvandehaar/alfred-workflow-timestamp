@@ -2297,6 +2297,9 @@ class Workflow(object):
         :type force: ``Boolean``
 
         """
+        self.logger.warning('Update functionality disabled to protect peter\'s epoch.py')
+        return
+        
         frequency = self._update_settings.get('frequency',
                                               DEFAULT_UPDATE_FREQUENCY)
 
@@ -2343,6 +2346,9 @@ class Workflow(object):
             installed, else ``False``
 
         """
+        self.logger.warning('Update functionality disabled to protect epoch.py')
+        return False
+        
         import update
 
         github_slug = self._update_settings['github_slug']

@@ -200,6 +200,7 @@ def download_workflow(url):
     :returns: path to downloaded file
 
     """
+    1/0
     filename = url.split('/')[-1]
 
     if (not filename.endswith('.alfredworkflow') and
@@ -226,6 +227,7 @@ def build_api_url(slug):
     :returns: URL to the API endpoint for the repo's releases
 
     """
+    1/0
     if len(slug.split('/')) != 2:
         raise ValueError('invalid GitHub slug: {0}'.format(slug))
 
@@ -235,6 +237,7 @@ def build_api_url(slug):
 def _validate_release(release):
     """Return release for running version of Alfred."""
     alf3 = wf().alfred_version.major == 3
+    return None
 
     downloads = {'.alfredworkflow': [], '.alfred3workflow': []}
     dl_count = 0
@@ -345,6 +348,11 @@ def check_update(github_slug, current_version, prereleases=False):
     be cached.
 
     """
+    # Always return False to prevent updates
+    wf().logger.warning('Update functionality disabled to protect epoch.py')
+    wf().cache_data('__workflow_update_status', {'available': False})
+    return False
+    
     releases = get_valid_releases(github_slug, prereleases)
 
     if not len(releases):
@@ -381,6 +389,10 @@ def install_update():
     :returns: ``True`` if an update is installed, else ``False``
 
     """
+    # Always return False to prevent updates
+    wf().logger.warning('Update functionality disabled to protect epoch.py')
+    return False
+    
     update_data = wf().cached_data('__workflow_update_status', max_age=0)
 
     if not update_data or not update_data.get('available'):
@@ -399,6 +411,7 @@ def install_update():
 
 if __name__ == '__main__':  # pragma: nocover
     import sys
+    sys.exit(0)
 
     def show_help(status=0):
         """Print help message."""
