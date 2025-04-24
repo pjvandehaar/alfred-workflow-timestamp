@@ -2,30 +2,31 @@
 # encoding: utf-8
 
 """
-This Alfred workflow lets you convert Unix Epoch Timestamps <-> Human-Readable Dates/Times.
+This Alfred workflow lets you convert Unix Epoch Timestamps <-> Human-Readable Datetimes.
 
 It pulls args from:
-- Alfred arguments
-- Clipboard
-- Current time
+ - Alfred arguments
+ - Clipboard
+ - Current time
 
 It supports:
-- Seconds since 1970
-- Milliseconds since 1970
-- Microseconds since 1970
-- Nanoseconds since 1970
-- Datetime string
+ - Seconds since 1970
+ - Milliseconds since 1970
+ - Microseconds since 1970
+ - Nanoseconds since 1970
+ - Datetime string
 
-Note: Epoch Timestamps are timezone-universal.
-      ie, they're the number of seconds since 1970-01-01 00:00:00 UTC.
-      ie, timestamp=0 is 1970-01-01 00:00:00 UTC.  That's 1969-12-31 19:00:00 in the USA.
-      Q: Should we display the local datetime, or just the UTC datetime?
-      I use timestamps for databases, which think in UTC.
-      It would be nice to display both, though.
+Epoch Timestamp does not have a timezone.
+    It's the number of seconds since 1970-01-01 00:00:00 UTC.
+    It's a unique moment in time.
+    eg, timestamp=0 is 1970-01-01 00:00:00 UTC.  That's 1969-12-31 19:00:00 in the USA.
+
+Datetime DOES have a timezone.
+    That means that for query="1970-01-01 00:00:00", I may treat it as UTC, or ET, or try both.
+    For now I don't bother.  If no timezone, I assume UTC.
 """
 
-## To test this, run `python3 epoch.py 1712534400 -1 1970-01-01T00:00:42 && echo`
-
+## To test this, run `python3 epoch.py 1712534400 -1 1970-01-01T00:00:42+05:00`
 
 
 import datetime, re, subprocess, sys
@@ -36,6 +37,7 @@ from typing import Optional, List, Tuple
 from workflow import Workflow, ICON_CLOCK
 
 reload(sys)  # What does this do?
+
 def assert_eq(*args) -> None:
     if len(args) < 2: raise Exception('assert_eq requires at least 2 arguments')
     if any(a != args[0] for a in args[1:]):
@@ -44,10 +46,10 @@ def assert_eq(*args) -> None:
 
 class TerminalLogger:
     """Simple terminal logger for when running in terminal"""
-    def debug(self, message): print(f"DEBUG: {message}", file=sys.stderr)
-    def error(self, message): print(f"ERROR: {message}", file=sys.stderr)
-    def info(self, message): print(f"INFO: {message}", file=sys.stderr)
-    def warning(self, message): print(f"WARNING: {message}", file=sys.stderr)
+    def debug(self, message): print(f"DEBUG: {message}", file=sys.stderr, flush=True)
+    def error(self, message): print(f"ERROR: {message}", file=sys.stderr, flush=True)
+    def info(self, message): print(f"INFO: {message}", file=sys.stderr, flush=True)
+    def warning(self, message): print(f"WARNING: {message}", file=sys.stderr, flush=True)
 LOGGER = TerminalLogger()  # overridden in __main__
 
 
@@ -56,7 +58,7 @@ def main(workflow: Workflow) -> None:
     """Outputs Alfred results for command line arguments, clipboard content, and current time."""
     try:
         ## args:
-        args: List[str] = workflow.args if len(workflow.args) >= 2 else workflow.args[0].split()
+        args: List[str] = workflow.args[0].split() if len(workflow.args)==1 else workflow.args
         for i, arg in enumerate(args):
             if arg:
                 LOGGER.debug(f'Got ARG{i+1}={repr(arg)}')
@@ -123,6 +125,7 @@ def handle_query_as_datetime(workflow:Workflow, dt:datetime.datetime, subtitle_p
     datestr = convert_datetime_to_datestr(dt)
     description = f'{subtitle_prefix} {datestr} - 1970Z as seconds'
     seconds_since_epoch: float = convert_datetime_to_timestamp(dt)  # ie, timestamp
+    LOGGER.debug(f'Displaying: {repr(datestr)} / {repr(description)} for query={dt}')
     display_item(workflow, repr_number(seconds_since_epoch), description, repr_number(seconds_since_epoch))
 
 
@@ -159,20 +162,44 @@ def convert_datetime_to_timestamp(dt:datetime.datetime) -> float:
     """Converts datetime to epoch timestamp."""
     return dt.timestamp()
 
-def convert_datestr_to_datetime(datestr:str) -> datetime.datetime:
+def convert_datestr_to_datetime(datetime_str:str) -> datetime.datetime:
     """Converts date string to datetime object."""
-    match = re.fullmatch(r'^(\d{4}-\d{2}-\d{2})?[ T]?((\d{2}:\d{2})(:\d{2})?(\.\d+)?)?Z?$', datestr)
-    if match and (match.group(1) or match.group(2)):
-        date, time, hour_minutes, seconds, subseconds = match.groups()
-        if date or time:
-            dt = datetime.datetime.strptime(
-                (date or datetime.datetime.now().strftime('%Y-%m-%d')) + ' ' +
-                (hour_minutes or '00:00') + (seconds or ':00') +
-                ('.000000' if subseconds is None else subseconds[:7]),
-                '%Y-%m-%d %H:%M:%S.%f'
-            ).replace(tzinfo=datetime.timezone.utc)
-            return dt
-    raise Exception(f'Failed to parse date string: {datestr}')
+    ymd_regex = r'(\d{4}-\d{2}-\d{2})'
+    hms_tz_regex = r'(\d{2}:\d{2}(:\d{2}(\.\d+)?)?)([+-]\d{2}:\d{2}|Z)?'
+    full_regex = f'{ymd_regex}[ T_]{hms_tz_regex}'
+    ## YMD
+    m = re.fullmatch(ymd_regex, datetime_str)
+    if m:
+        return datetime.datetime.strptime(datetime_str, '%Y-%m-%d').replace(tzinfo=datetime.timezone.utc)
+    ## HMS_TZ
+    m = re.fullmatch(hms_tz_regex, datetime_str)
+    if m:
+        today = datetime.datetime.now(datetime.timezone.utc).date()
+        hms = parse_hms(m.group(1))
+        tz_offset = extract_tz_offset(m.groups()[-1])
+        return datetime.datetime.combine(today, hms).replace(tzinfo=datetime.timezone(tz_offset))
+    ## YMD_HMS_TZ
+    m = re.fullmatch(full_regex, datetime_str)
+    if m:
+        date = datetime.datetime.strptime(m.group(1), '%Y-%m-%d')
+        hms = parse_hms(m.group(2))
+        tz_offset = extract_tz_offset(m.groups()[-1])
+        return datetime.datetime.combine(date, hms).replace(tzinfo=datetime.timezone(tz_offset))
+    raise Exception(f'Failed to parse datetime_str={repr(datetime_str)}')
+
+def extract_tz_offset(tz_offset_str:str) -> datetime.timedelta:
+    """Extracts timezone offset from datestr."""
+    if tz_offset_str and tz_offset_str != 'Z':
+        sign = tz_offset_str[0]
+        hours = int(tz_offset_str[1:3])
+        minutes = int(tz_offset_str[4:6])
+        return datetime.timedelta(hours=hours, minutes=minutes) * (1 if sign == '+' else -1)
+    return datetime.timedelta(0)
+
+def parse_hms(hms:str) -> datetime.time:
+    if hms.count(':') == 1: hms = f'{hms}:00'  # add seconds
+    if not '.' in hms: hms = f'{hms}.0'  # add subseconds
+    return datetime.datetime.strptime(hms, '%H:%M:%S.%f').time()
 
 
 def convert_timestamp_to_seconds(timestamp:float) -> Tuple[float, str]:
@@ -224,6 +251,9 @@ if __name__ == u"__main__":
     wf = Workflow()
     if sys.stdout.isatty():
         LOGGER = TerminalLogger()
+        status = wf.run(main)
+        print()
     else:
-        LOGGER = wf.logger   
-    sys.exit(wf.run(main))
+        LOGGER = wf.logger
+        status = wf.run(main)
+    sys.exit(status)
